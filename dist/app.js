@@ -10,6 +10,7 @@ const roles = {
   q: ['gardevoir', 'Гардевуар', 'Ферзь', '♛', 'Ходит по прямой и наискосок.'],
   k: ['snorlax', 'Снорлакс', 'Король', '♚', 'Ходит на одну клетку.']
 };
+const whiteSymbols = {p:'♙', n:'♘', r:'♖', b:'♗', q:'♕', k:'♔'};
 const get = id => document.getElementById(id);
 let game = new Chess();
 let arena = 0;
@@ -37,7 +38,9 @@ function persist() {
 }
 function identity(type, color = 'w') {
   const art = color === 'w' ? profile.team[type] : defaults[type];
-  return [art, names[art], ...roles[type].slice(2)];
+  const [, , role, blackSymbol, instruction] = roles[type];
+  const symbol = color === 'w' ? whiteSymbols[type] : blackSymbol;
+  return [art, names[art], role, symbol, instruction];
 }
 function roleEntry(type, tag = 'div') {
   const [art, name, role] = identity(type);
@@ -67,7 +70,7 @@ function render() {
         const [art, name, role, symbol] = identity(piece.type,piece.color);
         button.classList.add('occupied', piece.color === 'b' ? 'black' : 'white');
         button.innerHTML = '<img draggable="false" alt="" src="art/' + art + '.png"><span class="role" aria-hidden="true">' + symbol + '</span>';
-        label += ', ' + (piece.color === 'w' ? 'твоя фигура' : 'соперник') + ', ' + name + ', ' + role;
+        label += ', ' + (piece.color === 'w' ? 'белые, твоя фигура' : 'чёрные, соперник') + ', ' + name + ', ' + role;
       }
       const target = options.find(m => m.to === square);
       if (target) {
@@ -93,14 +96,14 @@ function render() {
     hint.append(again);
 
   } else if (game.turn() === 'b') {
-    status.textContent = 'Ход соперника…';
+    status.textContent = 'Ход чёрных…';
   } else {
     status.textContent = game.isCheck() ? 'Шах! Твой ход' : 'Твой ход';
     const piece = selected && game.get(selected);
     if (piece) {
       const [, name, role,, instruction] = identity(piece.type,piece.color);
       hint.textContent = name + ' · ' + role + '. ' + (options.length ? instruction : 'Сейчас нет ходов.');
-    } else if (!game.history().length) hint.textContent = 'Коснись своего покемона';
+    } else if (!last) hint.textContent = 'Белые ходят первыми. Выбери своего покемона.';
   }
 }
 async function play(input) {
@@ -173,8 +176,11 @@ function chooseReply() {
 }
 function scheduleBot() {
   clearTimeout(botTimer);
-  if (inGame && game.turn() === 'b' && !game.isGameOver()) {
-    botTimer = setTimeout(() => play(chooseReply()), 400);
+  const canReply = () => inGame && !moving && game.turn() === 'b' && !game.isGameOver();
+  if (canReply()) {
+    botTimer = setTimeout(() => {
+      if (canReply()) play(chooseReply());
+    }, 400);
   }
 }
 function restart() {
@@ -234,7 +240,7 @@ function showHome() {
   if (!rows.length) get('history').textContent = 'Здесь появятся завершённые партии.';
 }
 function enter() {
-  if (game.isGameOver()) restart();
+  if (!game.history().length || game.isGameOver()) restart();
   inGame = true;
   get('home').hidden = true;
   get('menu-button').hidden = false;
